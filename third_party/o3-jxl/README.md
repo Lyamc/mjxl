@@ -32,7 +32,7 @@ Optional reference repos (`jxl-rs`, `libjxl`, `core_jpeg_decoder`) may be cloned
 | Gaborish 3×3, 2× chroma upsample | `std::simd` — `src/simd/gabor.rs` |
 | Linear → sRGB tone mapping & RGBA8 pack | `std::simd` — `src/simd/quantize.rs` (`f32x16` / `u8x16`) |
 
-DCT / color / Gaborish kernels are unit-tested against scalar references. Encode uses them for 8×8 VarDCT and XYB; jxl-oxide still owns entropy decode and VarDCT *render*. On an M-series CPU, warmed VarDCT encode of a smooth 1 MP frame is about **280 MP/s** (1080p60-class); a busy photographic megapixel is entropy-bound at about **50 MP/s**. Decode of those bitstreams is about **120 MP/s** (smooth) / **70 MP/s** (busy) vs ~150 MP/s in `djxl`. Hybrid-uint tokens of small AC use a 256-entry LUT, and decode packing scales jxl-oxide’s 0..=1 display samples to u8 without a second sRGB curve.
+DCT / color / Gaborish kernels are unit-tested against scalar references. Encode uses them for 8×8 VarDCT and XYB; jxl-oxide still owns entropy decode and VarDCT *render*. On a modern CPU, warmed VarDCT encode of a smooth 1 MP frame is about **280 MP/s** (1080p60-class); a busy photographic megapixel is entropy-bound at about **50 MP/s**. Decode of those bitstreams is about **120 MP/s** (smooth) / **70 MP/s** (busy) vs ~150 MP/s in `djxl`. Hybrid-uint tokens of small AC use a 256-entry LUT, and decode packing scales jxl-oxide’s 0..=1 display samples to u8 without a second sRGB curve.
 
 ## Build
 
@@ -71,36 +71,36 @@ cargo install trunk
 NO_COLOR=true trunk serve
 ```
 
-Opens `http://127.0.0.1:8081`. Default still is `samples/jxl/dice.jxl`; Open another `.jxl` to add it to the session list. (`NO_COLOR=true` avoids a Trunk 0.21 / clap clash when `NO_COLOR=1` is set in the environment.)
+Opens `http://127.0.0.1:8081`. Open a `.jxl` with the file picker to add it to the session list. (`NO_COLOR=true` avoids a Trunk 0.21 / clap clash when `NO_COLOR=1` is set in the environment.)
 
 ## Usage
 
 ```bash
 # Encode (cjxl-like flags). Default distance 0 = lossless.
-cargo run --release -- encode samples/dice.png /tmp/dice.jxl
-cargo run --release -- encode -q 90 -e 7 samples/dice.png /tmp/dice-q90.jxl
-cargo run --release -- encode -d 1.0 -m 0 samples/dice.png /tmp/dice-vd.jxl
-cargo run --release -- encode -d 1.0 -p samples/dice.png /tmp/dice-p.jxl
-cargo run --release -- encode -R 1 --modular-palette-colors 0 samples/dice.png /tmp/dice-sq.jxl
+cargo run --release -- encode input.png /tmp/out.jxl
+cargo run --release -- encode -q 90 -e 7 input.png /tmp/out-q90.jxl
+cargo run --release -- encode -d 1.0 -m 0 input.png /tmp/out-vd.jxl
+cargo run --release -- encode -d 1.0 -p input.png /tmp/out-p.jxl
+cargo run --release -- encode -R 1 --modular-palette-colors 0 input.png /tmp/out-sq.jxl
 
 # Decode (djxl-like). Format from extension: png, apng, pam, ppm, pgm, pfm, pgx, jpg, exif, xmp
-cargo run --release -- decode samples/jxl/dice.jxl out.png
-cargo run --release -- decode samples/jxl/dice.jxl out.pfm
-cargo run --release -- decode samples/jxl/dice.jxl out.pgx
-cargo run --release -- decode --bits_per_sample 16 samples/jxl/dice.jxl out.png
+cargo run --release -- decode input.jxl out.png
+cargo run --release -- decode input.jxl out.pfm
+cargo run --release -- decode input.jxl out.pgx
+cargo run --release -- decode --bits_per_sample 16 input.jxl out.png
 cargo run --release -- decode --allow_partial_files truncated.jxl preview.png
 
 # Metadata (jxlinfo-like)
-cargo run --release -- info samples/jxl/dice.jxl
+cargo run --release -- info input.jxl
 
 # Truncated / progressive prefix
-cargo run --release -- decode samples/jxl/dice.jxl --max-bytes 8000 preview.png
+cargo run --release -- decode input.jxl --max-bytes 8000 preview.png
 
 # Benchmark
-cargo run --release -- bench samples/jxl/dice.jxl
+cargo run --release -- bench input.jxl
 
 # Animation — one PNG per frame
-cargo run --release -- decode samples/jxl/anim-icos.jxl --all-frames
+cargo run --release -- decode anim.jxl --all-frames
 ```
 
 ### vs cjxl / djxl
@@ -128,7 +128,7 @@ cargo run --release -- decode samples/jxl/anim-icos.jxl --all-frames
 Compare with libjxl:
 
 ```bash
-djxl samples/jxl/dice.jxl dice-djxl.png
+djxl input.jxl out-djxl.png
 ```
 
 ## Library
@@ -145,7 +145,7 @@ let anim = Encoder::new().encode_animation(width, height, PixelFormat::Rgb, 1000
 
 let frames = Decoder::new()
     .request_srgb(true)
-    .decode_file("samples/jxl/dice.jxl")?;
+    .decode_file("input.jxl")?;
 
 write_png("out.png", &frames[0])?;
 
@@ -170,28 +170,8 @@ o3-jxl/
 │   ├── decoder.rs        # Decode orchestration
 │   ├── encoder/          # Modular encode (YCoCg, Squeeze, palette, Gradient)
 │   └── simd/             # std::simd DCT, color, Gaborish, sRGB/RGBA kernels
-└── samples/
-    └── jxl/              # Committed JXL test inputs (git)
 ```
 
-## Samples
-
-`samples/jxl/` contains the JXL files tracked in git:
-
-| File | Description |
-|------|-------------|
-| `dice.jxl` | 800×600 still image with alpha |
-| `parrot.jxl` | JPEG XL macaw (cjxl `-q 90 -e 10 -m 1 -p`) |
-| `kodim23.jxl` | Kodak kodim23, same encode settings |
-| `avenches.jxl` | Avenches (IENA) from [Valin’s Daala compare](https://jmvalin.ca/daala/revisiting/compare.html) |
-| `bike.jxl` | Bike, same source set |
-| `crepuscular.jxl` | Crepuscular, same source set |
-| `woman.jxl` | Woman, same source set |
-| `anim-icos.jxl` | 48-frame animation |
-| `Webkit-logo-P3.jxl` | Wide-gamut / P3 test |
-| `zoltan-tasi-CLJeQCr2F_A-unsplash.jxl` | Large photo |
-
-Other formats (PNG, WebP, JPEG, etc.) and decode outputs may exist locally under `samples/` but are gitignored.
 
 ## License
 

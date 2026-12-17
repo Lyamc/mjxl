@@ -490,31 +490,38 @@ pub fn extract_xmp(path: impl AsRef<Path>) -> Result<Option<Vec<u8>>> {
 mod tests {
     use super::*;
 
+    // Self-contained fixture: a 2x2 flat gray modular JXL stream.
+    const FIXTURE: [u8; 42] = [
+        255, 10, 8, 0, 2, 128, 72, 8, 6, 1, 0, 116, 0, 75, 24, 155, 156, 225, 0, 225, 0,
+        14, 80, 210, 4, 16, 64, 192, 226, 255, 23, 255, 191, 36, 0, 62, 0, 184, 109,
+        180, 0, 0,
+    ];
+
     #[test]
-    fn decode_dice_sample() {
+    fn decode_embedded_sample() {
         let frames = Decoder::new()
             .request_srgb(true)
-            .decode_file("samples/jxl/dice.jxl")
-            .expect("decode dice.jxl");
+            .decode_bytes(&FIXTURE)
+            .expect("decode fixture");
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].width, 800);
-        assert_eq!(frames[0].height, 600);
-        assert_eq!(frames[0].rgba.len(), 800 * 600 * 4);
+        assert_eq!(frames[0].width, 2);
+        assert_eq!(frames[0].height, 2);
+        assert_eq!(frames[0].rgba.len(), 2 * 2 * 4);
         assert!(frames[0].rgba.iter().any(|&b| b != 0));
     }
 
     #[test]
-    fn write_pfm_and_png16_from_dice() {
+    fn write_pfm_and_png16_from_embedded() {
         let frames = Decoder::new()
             .request_srgb(true)
-            .decode_file("samples/jxl/dice.jxl")
+            .decode_bytes(&FIXTURE)
             .expect("decode");
         let dir = std::env::temp_dir();
-        let pfm = dir.join("o3-jxl-dice.pfm");
+        let pfm = dir.join("o3-jxl-fixture.pfm");
         write_pfm(&pfm, &frames[0]).expect("pfm");
         let bytes = std::fs::read(&pfm).unwrap();
-        assert!(bytes.starts_with(b"PF\n800 600\n"));
-        let png16 = dir.join("o3-jxl-dice16.png");
+        assert!(bytes.starts_with(b"PF\n2 2\n"));
+        let png16 = dir.join("o3-jxl-fixture16.png");
         write_png_depth(&png16, &frames[0], 16).expect("png16");
         let dec = png::Decoder::new(std::io::BufReader::new(
             std::fs::File::open(&png16).unwrap(),
@@ -527,15 +534,17 @@ mod tests {
 
     #[test]
     fn decode_bytes_matches_file() {
-        let bytes = std::fs::read("samples/jxl/dice.jxl").unwrap();
+        let path = std::env::temp_dir().join("o3-jxl-fixture.jxl");
+        std::fs::write(&path, FIXTURE).unwrap();
         let from_bytes = Decoder::new()
             .request_srgb(true)
-            .decode_bytes(&bytes)
+            .decode_bytes(&FIXTURE)
             .unwrap();
         let from_file = Decoder::new()
             .request_srgb(true)
-            .decode_file("samples/jxl/dice.jxl")
+            .decode_file(path.to_str().unwrap())
             .unwrap();
         assert_eq!(from_bytes[0].rgba, from_file[0].rgba);
+        let _ = std::fs::remove_file(path);
     }
 }

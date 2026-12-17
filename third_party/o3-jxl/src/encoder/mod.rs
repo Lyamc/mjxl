@@ -65,7 +65,7 @@ impl PixelFormat {
     }
 }
 
-/// Default effort. 2 is coefficient orders only: on `bike.png` and `kodim23.png`
+/// Default effort. 2 is coefficient orders only: on `img-b.png` and `img-a.png`
 /// at distance 1 that is about 1% smaller than effort 1, at the same RGB PSNR,
 /// for a few milliseconds. Effort 3's 4×4 search saves much less per millisecond.
 /// 7..=10 are the full VarDCT path.
@@ -1058,7 +1058,7 @@ fn lossy_plan(
         }
     }
     // Global tree+hists (and LZ77) beat per-group copies from 2 groups up.
-    // Very sparse pass planes (parrot) still prefer local RLE tables when
+    // Very sparse pass planes (img-c) still prefer local RLE tables when
     // there are fewer than 6 groups.
     let sparse_pass = pass_zero_frac(channels, dests) >= 0.80;
     let global_groups = (!lf_idx.is_empty() || !pass_idx.is_empty())

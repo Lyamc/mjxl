@@ -1,6 +1,6 @@
 # Modular performance work — measurements
 
-Test clip: 16 × 960×540 pan (8.294 MP) cropped from a 1920×1080 photo,
+Test clip: 16 × 960×540 pan (8.294 MP) cropped from a 1920×1080 img-d,
 `-d 1 -e 2`. Built with `cargo +nightly-x86_64-pc-windows-msvc build --release`
 (the default gnu toolchain on this machine has a broken linker).
 
@@ -9,11 +9,11 @@ Test clip: 16 × 960×540 pan (8.294 MP) cropped from a 1920×1080 photo,
 With mimalloc as the global allocator:
 
 ```
-$ mjxl bench -m modular -d 1 -e 2 --repeats 9 pan.y4m
+$ mjxl bench -m modular -d 1 -e 2 --repeats 9 clip.y4m
 Modular d=1 e=2 8294400 pixels 9 reps
   encode     75.6 ms   109.7 MP/s   decode     42.4 ms   195.6 MP/s   bytes 671356
 
-$ mjxl bench -m vardct -d 1 -e 2 --repeats 5 pan.y4m
+$ mjxl bench -m vardct -d 1 -e 2 --repeats 5 clip.y4m
 Vardct d=1 e=2 8294400 pixels 5 reps
   encode     18.9 ms   438.1 MP/s   decode     23.6 ms   351.4 MP/s   bytes 686908
 ```
@@ -182,16 +182,16 @@ The VarDCT AQ field had three mismatches against libjxl's
 3. `global_scale` came from a hardcoded `0.39/d`; libjxl derives it from the
    **actual AQ field median and MAD** (`Quantizer::SetQuantField`).
 
-With all three fixed, effort 7 at d=1 on the 960×540 photo goes from
+With all three fixed, effort 7 at d=1 on the 960×540 img-d goes from
 0.544 bpp @ 44.82 dB to **0.455 bpp @ 44.70 dB** (−16 % bits for −0.12 dB),
-and `bike.png` PSNR improves 37.40 → 37.95 dB at essentially the same rate;
-`kodim23` 40.00 → 40.16 dB. No image regressed and all tests pass.
-libjxl remained ahead at this point (0.416 bpp @ 46.44 dB on the photo).
+and `img-b.png` PSNR improves 37.40 → 37.95 dB at essentially the same rate;
+`img-a` 40.00 → 40.16 dB. No image regressed and all tests pass.
+libjxl remained ahead at this point (0.416 bpp @ 46.44 dB on the img-d).
 
 **Full EPF iterations (kept).** `vardct_loop_filter` wrote 1 EPF iteration at
 d=1; libjxl uses up to 3. EPF is a decoder-side filter and costs no bits, so
-running all 3 when enabled is a free PSNR gain: photo 44.55 → **44.87 dB**,
-bike 38.03 → **38.13**, kodim23 39.59 → **39.71**, at identical bitrates.
+running all 3 when enabled is a free PSNR gain: img-d 44.55 → **44.87 dB**,
+img-b 38.03 → **38.13**, img-a 39.59 → **39.71**, at identical bitrates.
 Validated at d=0.5/1/1.5/2 — never worse.
 
 **libjxl-style quant-field refinement (kept).** A DCT-domain error map drives
@@ -204,9 +204,9 @@ libjxl within 0.05 dB on all three test images:
 
 | e7, d=1 | mjxl | libjxl | PSNR delta |
 |---|---|---|---|
-| photo | 0.480 bpp @ **46.90** | 0.416 @ 46.44 | +0.46 dB |
-| bike | 2.846 bpp @ 38.55 | 2.305 @ 38.60 | −0.05 dB |
-| kodim23 | 1.598 bpp @ **40.70** | 1.292 @ 40.67 | +0.03 dB |
+| img-d | 0.480 bpp @ **46.90** | 0.416 @ 46.44 | +0.46 dB |
+| img-b | 2.846 bpp @ 38.55 | 2.305 @ 38.60 | −0.05 dB |
+| img-a | 1.598 bpp @ **40.70** | 1.292 @ 40.67 | +0.03 dB |
 
 Rate is still 13–23 % above libjxl at this point; the earlier 0.403 bpp @
 44.87 dB setting is more rate-efficient but further from libjxl's PSNR.
@@ -236,8 +236,8 @@ replicated exactly. Reverted; requires coordinated decoder changes.
 
 Alternative ANS context splits (tested, reverted): splitting the two
 coefficient clusters by `prev_nz` or frequency band instead of the tuned raw
-context threshold 120 was image-dependent — `nz` helped bike/kodim ~1% but
-hurt photo ~3%, `prev`/`freq` hurt all three. No universal win.
+context threshold 120 was image-dependent — `nz` helped img-b/img-a ~1% but
+hurt img-d ~3%, `prev`/`freq` hurt all three. No universal win.
 
 Num-nonzero context scaling (tested, reverted): scaling the nnz context table
 had no rate effect at ≥1.0 and crashed below 1.0 (context id past the
@@ -248,8 +248,8 @@ ANS presets with a per-group preset bit and per-preset cluster maps. I wired
 2/4/8 presets with per-group assignment from nonzero-token density and from
 mean hf_mul. The format worked (decoder read the right preset ids and map
 lengths), but doubling the histogram header always cost more than the
-per-region model saved: photo 0.453→0.459/0.472/0.500 bpp, bike
-2.675→2.678/2.686/2.701, kodim23 1.491→1.502/1.526/1.549, PSNR unchanged.
+per-region model saved: img-d 0.453→0.459/0.472/0.500 bpp, img-b
+2.675→2.678/2.686/2.701, img-a 1.491→1.502/1.526/1.549, PSNR unchanged.
 Single preset retained. An off-by-one in preset-bit width
 (`(N-1).next_power_of_two()` instead of `N.next_power_of_two()`) was found
 and fixed during this experiment (irrelevant after revert).
@@ -259,13 +259,13 @@ libjxl's, so a fair comparison adjusts distance to equal PSNR:
 
 | d=1.05 | mjxl | libjxl | PSNR delta |
 |---|---|---|---|
-| photo | 0.437 bpp @ 46.45 | 0.400 @ 46.47 | −0.02 dB |
-| bike | 2.603 @ 38.31 | 2.235 @ 38.30 | +0.01 dB |
-| kodim23 | 1.442 @ 40.51 | 1.249 @ 40.43 | +0.08 dB |
+| img-d | 0.437 bpp @ 46.45 | 0.400 @ 46.47 | −0.02 dB |
+| img-b | 2.603 @ 38.31 | 2.235 @ 38.30 | +0.01 dB |
+| img-a | 1.442 @ 40.51 | 1.249 @ 40.43 | +0.08 dB |
 
-PSNR matches within 0.1 dB on all three; bpp is 9 % (photo) and 15–16 %
-(bike, kodim23) above libjxl. DCT8-only helped bike/kodim ~1–3 % at matched
-PSNR but hurt photo, so it was not made a default.
+PSNR matches within 0.1 dB on all three; bpp is 9 % (img-d) and 15–16 %
+(img-b, img-a) above libjxl. DCT8-only helped img-b/img-a ~1–3 % at matched
+PSNR but hurt img-d, so it was not made a default.
 
 Multi-frame unchanged frames (verified for both coders): `src/temporal.rs`
 skip / dirty-rect logic is codec-agnostic — it calls the same `Encoder::encode`
@@ -291,9 +291,9 @@ most of it. Same decisions, effectively identical streams (<0.04 % bytes):
 
 | bench | 2 kinds (before) | 16 kinds, naive | 16 kinds, cached |
 |---|---|---|---|
-| photo encode | 23.5 ms | 26.9 ms | 25.2 ms |
-| bike encode  | 105.0 ms | 275.6 ms | 113.6 ms |
-| kodim23 encode | 24.0 ms | 34.3 ms | 29.1 ms |
+| img-d encode | 23.5 ms | 26.9 ms | 25.2 ms |
+| img-b encode  | 105.0 ms | 275.6 ms | 113.6 ms |
+| img-a encode | 24.0 ms | 34.3 ms | 29.1 ms |
 | decode | unchanged | unchanged | unchanged |
 
 Net: ~4–5 % smaller streams for 7–21 % more encode time; decode unchanged.
@@ -305,29 +305,29 @@ discrimination where most tokens live; ~0.1% smaller on all three images at
 unchanged PSNR.
 
 Raw HF contexts widened to u16 so cluster counts beyond 16 remain possible
-(48 kinds gave photo 0.449 / bike 2.646 / kodim23 1.464 bpp at unchanged PSNR,
-but bike encode time grows from ~3 s to ~5 s; 16 kept as the balance). Merged
+(48 kinds gave img-d 0.449 / img-b 2.646 / img-a 1.464 bpp at unchanged PSNR,
+but img-b encode time grows from ~3 s to ~5 s; 16 kept as the balance). Merged
 ANS clusters 8/32/64 were all worse than 16.
 
 16 per-coefficient ANS clusters (kept): the decoder reads an arbitrary
 cluster map for all 458 coefficient contexts, so the encoder can group them
 finer than the old 2-cluster split. 16 kinds (1 nnz + 16 coefficient) is
-format-compatible and measured at unchanged PSNR: photo 0.468→0.453 bpp,
-bike 2.813→2.677, kodim23 1.565→1.492. 32–48 kinds helped photo/kodim a bit
-more but crashed on bike (cluster-map overflow); 16 is the safe universal
+format-compatible and measured at unchanged PSNR: img-d 0.468→0.453 bpp,
+img-b 2.813→2.677, img-a 1.565→1.492. 32–48 kinds helped img-d/img-a a bit
+more but crashed on img-b (cluster-map overflow); 16 is the safe universal
 setting. `greedy_cluster` was also optimised (cached entropies, reused
 scratch) to recover about half of the extra encode time. `djxl` decodes the
 streams.
 
 Coefficient-context split (kept): the two ANS clusters for coefficient
 contexts split at raw context 80; 120 is smaller on all three test images at
-unchanged PSNR (photo 0.470→0.468, bike 2.834→2.813, kodim23 1.584→1.565).
+unchanged PSNR (img-d 0.470→0.468, img-b 2.834→2.813, img-a 1.584→1.565).
 Swept 40–160; 110–120 was the sweet spot. `djxl` decodes the bitstream.
 
 ANS shift selection (kept): `AnsHist::general` chose the histogram precision
 shift by data cost alone, ignoring that higher shifts write extra precision
 bits per symbol in the header. Adding a 5-bit-per-symbol penalty is ~0.2 %
-smaller at unchanged PSNR (photo 0.471→0.470, kodim23 1.586→1.584).
+smaller at unchanged PSNR (img-d 0.471→0.470, img-a 1.586→1.584).
 
 LF prefix-code smoothing (tested, no effect): removing the same +1 heuristic
 from `finish_code` (the LF/DC prefix code) changed no byte counts on any test
@@ -335,17 +335,17 @@ image; coefficient orders are already learned from zero counts. Reverted.
 
 ANS histogram smoothing (kept): `finish_ans` added +1 to the first 19
 symbols, distorting the measured distribution. Removing it is ~0.8 % smaller
-at identical PSNR on photo (0.475→0.471 bpp), negligible on bike/kodim;
+at identical PSNR on img-d (0.475→0.471 bpp), negligible on img-b/img-a;
 bitstream still decodes with `djxl`, all tests pass.
 
 HF entropy clustering (kept): `hist_from_hf_tokens` clustered raw contexts
 into 8 ANS histograms; 16 costs only slightly more in headers and is ~1 %
-smaller at identical PSNR (saturates beyond 16). Measured e7/d=1: photo
-0.480→0.475 bpp, bike 2.846→2.835, kodim23 1.598→1.588, all at unchanged
+smaller at identical PSNR (saturates beyond 16). Measured e7/d=1: img-d
+0.480→0.475 bpp, img-b 2.846→2.835, img-a 1.598→1.588, all at unchanged
 PSNR.
 
 Rate-reduction knobs tested at matched PSNR (all reverted): DC scale 1.6–2.5
-raised both rate and PSNR on photo and did not help bike/kodim; refiner
+raised both rate and PSNR on img-d and did not help img-b/img-a; refiner
 iterations 1/3 were no better than 2; quant-matrix scales (X/Y/B 0.6–1.2) and
 disabling coefficient orders, block-context, CFL, DCT4/16/32 produced no
 consistent rate reduction at matched PSNR. The remaining rate gap is in the
@@ -361,11 +361,11 @@ so 1/hf is the right rate proxy (sum(hf), tried first, exploded bitrate).
 
 | e7, d=1 | no feedback | with feedback | libjxl e7 |
 |---|---|---|---|
-| photo | 0.455 @ 44.70 | **0.403 @ 44.55** | 0.416 @ 46.44 |
-| bike | 2.703 @ 37.95 | 2.708 @ 38.03 | 2.305 @ 38.60 |
-| kodim23 | 1.502 @ 40.16 | **1.356 @ 39.59** | 1.292 @ 40.67 |
+| img-d | 0.455 @ 44.70 | **0.403 @ 44.55** | 0.416 @ 46.44 |
+| img-b | 2.703 @ 37.95 | 2.708 @ 38.03 | 2.305 @ 38.60 |
+| img-a | 1.502 @ 40.16 | **1.356 @ 39.59** | 1.292 @ 40.67 |
 
-PSNR per bit improves ~12 % on photo and kodim, flat on bike; photo now uses
+PSNR per bit improves ~12 % on img-d and img-a, flat on img-b; img-d now uses
 **fewer bits than libjxl** at the same distance. Validated at d=0.5/1/1.5.
 Earlier variants (raw error, exponent 0.125–0.25, 2 iterations, sum(hf)
 conservation) were measured and rejected — they spent 3–20 % more bits.

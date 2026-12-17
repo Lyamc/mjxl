@@ -191,7 +191,7 @@ struct VardctTools {
 fn vardct_tools(effort: u8) -> VardctTools {
     let e = effort.clamp(1, 10);
     VardctTools {
-        // Coefficient reordering. On bike.png at d=1 this is about 1% smaller
+        // Coefficient reordering. On img-b.png at d=1 this is about 1% smaller
         // for a few milliseconds, with the same RGB PSNR as flat 8×8.
         coeff_order: e >= 2,
         // 4×4 and 4×8 / 8×4. First block-size search.
@@ -199,7 +199,7 @@ fn vardct_tools(effort: u8) -> VardctTools {
         // 16×16 and 8×16 / 16×8.
         dct16: e >= 4,
         // Hare tools stay on the same step. Inverse Gaborish without the
-        // quant field raised bike.png from 2.59 bpp to 3.34 bpp at d=1.
+        // quant field raised img-b.png from 2.59 bpp to 3.34 bpp at d=1.
         gaborish: e >= 5,
         adaptive_quant: e >= 5,
         cfl: e >= 5,
